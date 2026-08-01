@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KaagazTools — PDF tools that never leave your device</title>
+<meta name="description" content="Merge, split, compress, convert and edit PDFs — free, and processed entirely in your browser. No file is ever uploaded to a server.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div class="wrap">
+  <nav class="site-nav">
+    <a href="index.html" class="brand"><span class="dot"></span>KaagazTools</a>
+  </nav>
+
+  <section class="hero">
+    <p class="eyebrow">100% browser-side PDF tools</p>
+    <h1>Your file stays on <em>your</em> device. Always.</h1>
+    <p>Every tool below runs entirely inside this tab — nothing is ever uploaded to a server. Close your data connection mid-way and it still works, because it was never sent anywhere.</p>
+  </section>
+
+  <div class="trust-strip">
+    <span>No sign-up</span>
+    <span>No file upload</span>
+    <span>No file limit games</span>
+    <span>Works offline once loaded</span>
+  </div>
+
+  <div class="tool-grid">
+    <a class="tool-card" href="tools/merge.html">
+      <span class="icon">🗂️</span>
+      <h3>Merge PDF</h3>
+      <p>Combine several PDFs into one, in the order you choose.</p>
+      <span class="tag">merge.html</span>
+    </a>
+    <a class="tool-card" href="tools/split.html">
+      <span class="icon">✂️</span>
+      <h3>Split PDF</h3>
+      <p>Pull a page range out, or break every page into its own file.</p>
+      <span class="tag">split.html</span>
+    </a>
+    <a class="tool-card" href="tools/compress.html">
+      <span class="icon">📉</span>
+      <h3>Compress PDF</h3>
+      <p>Shrink file size by re-compressing the images inside it.</p>
+      <span class="tag">compress.html</span>
+    </a>
+    <a class="tool-card" href="tools/jpg-to-pdf.html">
+      <span class="icon">🖼️</span>
+      <h3>JPG to PDF</h3>
+      <p>Turn one or more photos into a single PDF document.</p>
+      <span class="tag">jpg-to-pdf.html</span>
+    </a>
+    <a class="tool-card" href="tools/pdf-to-jpg.html">
+      <span class="icon">📷</span>
+      <h3>PDF to JPG</h3>
+      <p>Export every page as a high-quality image.</p>
+      <span class="tag">pdf-to-jpg.html</span>
+    </a>
+    <a class="tool-card" href="tools/rotate.html">
+      <span class="icon">🔄</span>
+      <h3>Rotate PDF</h3>
+      <p>Fix sideways or upside-down pages, one or all at once.</p>
+      <span class="tag">rotate.html</span>
+    </a>
+    <a class="tool-card" href="tools/delete-pages.html">
+      <span class="icon">🗑️</span>
+      <h3>Delete / Extract Pages</h3>
+      <p>Remove unwanted pages or pull out just the ones you need.</p>
+      <span class="tag">delete-pages.html</span>
+    </a>
+    <a class="tool-card" href="tools/watermark.html">
+      <span class="icon">💧</span>
+      <h3>Add Watermark</h3>
+      <p>Stamp text across every page — great for drafts and copies.</p>
+      <span class="tag">watermark.html</span>
+    </a>
+  </div>
+
+  <footer>
+    <div class="privacy-line"><span class="lock">🔒</span> Files are processed locally in your browser using JavaScript — KaagazTools has no server that ever sees your documents.</div>
+    <p style="margin-top:18px;">© <span id="yr"></span> KaagazTools</p>
+  </footer>
+</div>
+
+<script>document.getElementById('yr').textContent = new Date().getFullYear();</script>
+</body>
+</html>

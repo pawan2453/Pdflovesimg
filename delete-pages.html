@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Delete / Extract Pages — KaagazTools</title>
+<meta name="description" content="Remove unwanted pages from a PDF, or pull out only the ones you need — free, in your browser.">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="site-nav">
+    <a href="../index.html" class="brand"><span class="dot"></span>KaagazTools</a>
+    <a href="../index.html" class="nav-back">← All tools</a>
+  </nav>
+
+  <section class="tool-page">
+    <div class="tool-head">
+      <h1>Delete / Extract Pages</h1>
+      <p>Choose a PDF, then type page numbers separated by commas (e.g. <code>2,4,7</code>) or a range like <code>2-5</code>.</p>
+    </div>
+
+    <div class="panel">
+      <div class="dropzone" id="dz">
+        <div class="dz-icon">🗑️</div>
+        <div class="dz-title">Tap to choose a PDF file</div>
+        <div class="dz-sub">or drop it here</div>
+        <input type="file" id="fileInput" accept="application/pdf">
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div id="options" style="display:none;">
+        <div class="controls-row">
+          <label class="field" style="flex-direction:row;align-items:center;gap:8px;">
+            <input type="radio" name="mode" value="delete" checked> Delete these pages
+          </label>
+          <label class="field" style="flex-direction:row;align-items:center;gap:8px;">
+            <input type="radio" name="mode" value="keep"> Keep only these pages
+          </label>
+        </div>
+        <div class="controls-row">
+          <div class="field" style="flex:1;min-width:220px;">
+            <label>Page numbers</label>
+            <input type="text" id="pageSpec" placeholder="e.g. 1,3,5-8">
+          </div>
+          <div class="field"><label>&nbsp;</label><span id="pageCountLabel" style="color:var(--ink-soft);font-size:13px;"></span></div>
+        </div>
+        <div class="controls-row">
+          <button class="btn" id="goBtn">Apply</button>
+        </div>
+      </div>
+
+      <div class="progress" id="progress"><div class="bar"></div></div>
+
+      <div class="result" id="result">
+        <span class="stamp-mark">Done</span>
+        <div class="rmeta">
+          <div class="rtitle" id="rTitle">result.pdf</div>
+          <div class="rsub" id="rSub"></div>
+        </div>
+        <button class="btn" id="downloadBtn">Download</button>
+      </div>
+
+      <div class="privacy-line"><span class="lock">🔒</span> Files never leave this browser tab.</div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="../js/common.js"></script>
+<script>
+  const dz = document.getElementById("dz");
+  const input = document.getElementById("fileInput");
+  const listEl = document.getElementById("fileList");
+  const optionsEl = document.getElementById("options");
+  const pageSpec = document.getElementById("pageSpec");
+  const pageCountLabel = document.getElementById("pageCountLabel");
+  const goBtn = document.getElementById("goBtn");
+  const progress = document.getElementById("progress");
+  const result = document.getElementById("result");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const rSub = document.getElementById("rSub");
+
+  let currentFile = null;
+  let pageCount = 0;
+  let outBlob = null;
+
+  function parseSpec(spec, max) {
+    const set = new Set();
+    spec.split(",").map(s => s.trim()).filter(Boolean).forEach(part => {
+      if (part.includes("-")) {
+        const [a, b] = part.split("-").map(n => parseInt(n, 10));
+        for (let p = a; p <= b; p++) if (p >= 1 && p <= max) set.add(p);
+      } else {
+        const p = parseInt(part, 10);
+        if (p >= 1 && p <= max) set.add(p);
+      }
+    });
+    return set;
+  }
+
+  wireDropzone(dz, input, async chosen => {
+    const f = chosen[0];
+    if (!f) return;
+    currentFile = f;
+    listEl.innerHTML = `<div class="file-row"><span class="fname">${f.name}</span><span class="fsize">${formatBytes(f.size)}</span></div>`;
+    const bytes = await readFileAsArrayBuffer(f);
+    const { PDFDocument } = PDFLib;
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    pageCount = doc.getPageCount();
+    pageCountLabel.textContent = `PDF has ${pageCount} page${pageCount > 1 ? "s" : ""}`;
+    optionsEl.style.display = "block";
+    result.classList.remove("on");
+  });
+
+  goBtn.addEventListener("click", async () => {
+    if (!currentFile || !pageSpec.value.trim()) return;
+    goBtn.disabled = true;
+    setProgress(progress, 15);
+
+    const mode = document.querySelector('input[name="mode"]:checked').value;
+    const chosenSet = parseSpec(pageSpec.value, pageCount);
+    const bytes = await readFileAsArrayBuffer(currentFile);
+    const { PDFDocument } = PDFLib;
+    const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+
+    let keepIndices = [];
+    for (let p = 1; p <= pageCount; p++) {
+      const isChosen = chosenSet.has(p);
+      if ((mode === "delete" && !isChosen) || (mode === "keep" && isChosen)) keepIndices.push(p - 1);
+    }
+
+    const outDoc = await PDFDocument.create();
+    const pages = await outDoc.copyPages(srcDoc, keepIndices);
+    pages.forEach(p => outDoc.addPage(p));
+
+    setProgress(progress, 85);
+    const outBytes = await outDoc.save();
+    outBlob = new Blob([outBytes], { type: "application/pdf" });
+    setProgress(progress, 100);
+
+    rSub.textContent = `${keepIndices.length} page(s) kept · ${formatBytes(outBlob.size)}`;
+    result.classList.add("on");
+    goBtn.disabled = false;
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    if (outBlob) downloadBlob(outBlob, "result.pdf");
+  });
+</script>
+</body>
+</html>

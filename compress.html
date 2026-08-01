@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Compress PDF — KaagazTools</title>
+<meta name="description" content="Shrink a PDF's file size, free, in your browser.">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="site-nav">
+    <a href="../index.html" class="brand"><span class="dot"></span>KaagazTools</a>
+    <a href="../index.html" class="nav-back">← All tools</a>
+  </nav>
+
+  <section class="tool-page">
+    <div class="tool-head">
+      <h1>Compress PDF</h1>
+      <p>Re-renders each page at a smaller image quality to bring the file size down. Best for scanned or image-heavy PDFs; text-only PDFs won't shrink much further.</p>
+    </div>
+
+    <div class="panel">
+      <div class="dropzone" id="dz">
+        <div class="dz-icon">📉</div>
+        <div class="dz-title">Tap to choose a PDF file</div>
+        <div class="dz-sub">or drop it here</div>
+        <input type="file" id="fileInput" accept="application/pdf">
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div id="options" style="display:none;">
+        <div class="controls-row">
+          <div class="field" style="min-width:220px;">
+            <label>Compression level: <span id="qLabel">Medium</span></label>
+            <input type="range" id="quality" min="1" max="3" value="2" step="1">
+          </div>
+        </div>
+        <div class="controls-row">
+          <button class="btn" id="compressBtn">Compress PDF</button>
+        </div>
+      </div>
+
+      <div class="progress" id="progress"><div class="bar"></div></div>
+
+      <div class="result" id="result">
+        <span class="stamp-mark">Compressed</span>
+        <div class="rmeta">
+          <div class="rtitle" id="rTitle">compressed.pdf</div>
+          <div class="rsub" id="rSub"></div>
+        </div>
+        <button class="btn" id="downloadBtn">Download</button>
+      </div>
+
+      <p class="note"><strong>Note:</strong> because this runs without a server, compression works by redrawing each page as a slightly lower-quality image — it suits scanned documents and photo-heavy PDFs best.</p>
+      <div class="privacy-line"><span class="lock">🔒</span> Files never leave this browser tab.</div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="../js/common.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const dz = document.getElementById("dz");
+  const input = document.getElementById("fileInput");
+  const listEl = document.getElementById("fileList");
+  const optionsEl = document.getElementById("options");
+  const quality = document.getElementById("quality");
+  const qLabel = document.getElementById("qLabel");
+  const compressBtn = document.getElementById("compressBtn");
+  const progress = document.getElementById("progress");
+  const result = document.getElementById("result");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const rSub = document.getElementById("rSub");
+
+  let currentFile = null;
+  let outBlob = null;
+  const labels = { 1: "Light", 2: "Medium", 3: "Strong" };
+  const scaleMap = { 1: 1.4, 2: 1.0, 3: 0.75 };
+  const jpgQMap = { 1: 0.8, 2: 0.6, 3: 0.4 };
+
+  quality.addEventListener("input", () => qLabel.textContent = labels[quality.value]);
+
+  wireDropzone(dz, input, chosen => {
+    const f = chosen[0];
+    if (!f) return;
+    currentFile = f;
+    listEl.innerHTML = `<div class="file-row"><span class="fname">${f.name}</span><span class="fsize">${formatBytes(f.size)}</span></div>`;
+    optionsEl.style.display = "block";
+    result.classList.remove("on");
+  });
+
+  compressBtn.addEventListener("click", async () => {
+    if (!currentFile) return;
+    compressBtn.disabled = true;
+    setProgress(progress, 8);
+
+    const level = quality.value;
+    const scale = scaleMap[level];
+    const jpgQ = jpgQMap[level];
+
+    const bytes = await readFileAsArrayBuffer(currentFile);
+    const pdf = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
+    const { PDFDocument } = PDFLib;
+    const outDoc = await PDFDocument.create();
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext("2d");
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const jpgDataUrl = canvas.toDataURL("image/jpeg", jpgQ);
+      const jpgBytes = await fetch(jpgDataUrl).then(r => r.arrayBuffer());
+      const img = await outDoc.embedJpg(jpgBytes);
+      const pageOut = outDoc.addPage([viewport.width, viewport.height]);
+      pageOut.drawImage(img, { x: 0, y: 0, width: viewport.width, height: viewport.height });
+
+      setProgress(progress, 8 + Math.round((i / pdf.numPages) * 85));
+    }
+
+    const outBytes = await outDoc.save();
+    outBlob = new Blob([outBytes], { type: "application/pdf" });
+    setProgress(progress, 100);
+
+    const before = currentFile.size, after = outBlob.size;
+    const pct = before > 0 ? Math.round((1 - after / before) * 100) : 0;
+    rSub.textContent = `${formatBytes(before)} → ${formatBytes(after)}` + (pct > 0 ? ` (${pct}% smaller)` : "");
+    result.classList.add("on");
+    compressBtn.disabled = false;
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    if (outBlob) downloadBlob(outBlob, "compressed.pdf");
+  });
+</script>
+</body>
+</html>

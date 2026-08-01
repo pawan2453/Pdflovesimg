@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PDF to JPG — KaagazTools</title>
+<meta name="description" content="Export every PDF page as a JPG image, free, in your browser.">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="site-nav">
+    <a href="../index.html" class="brand"><span class="dot"></span>KaagazTools</a>
+    <a href="../index.html" class="nav-back">← All tools</a>
+  </nav>
+
+  <section class="tool-page">
+    <div class="tool-head">
+      <h1>PDF to JPG</h1>
+      <p>Choose a PDF — every page is rendered as a separate JPG image you can save to your gallery.</p>
+    </div>
+
+    <div class="panel">
+      <div class="dropzone" id="dz">
+        <div class="dz-icon">📷</div>
+        <div class="dz-title">Tap to choose a PDF file</div>
+        <div class="dz-sub">or drop it here</div>
+        <input type="file" id="fileInput" accept="application/pdf">
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div class="controls-row" id="controls" style="display:none;">
+        <button class="btn" id="convertBtn">Convert to JPG</button>
+      </div>
+
+      <div class="progress" id="progress"><div class="bar"></div></div>
+
+      <div class="result" id="result">
+        <span class="stamp-mark">Converted</span>
+        <div class="rmeta">
+          <div class="rtitle" id="rTitle"></div>
+          <div class="rsub" id="rSub">Tap Download to save each page</div>
+        </div>
+        <button class="btn" id="downloadBtn">Download all</button>
+      </div>
+
+      <div class="privacy-line"><span class="lock">🔒</span> Files never leave this browser tab.</div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="../js/common.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+  const dz = document.getElementById("dz");
+  const input = document.getElementById("fileInput");
+  const listEl = document.getElementById("fileList");
+  const controls = document.getElementById("controls");
+  const convertBtn = document.getElementById("convertBtn");
+  const progress = document.getElementById("progress");
+  const result = document.getElementById("result");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const rTitle = document.getElementById("rTitle");
+
+  let currentFile = null;
+  let images = []; // {blob, name}
+
+  wireDropzone(dz, input, chosen => {
+    const f = chosen[0];
+    if (!f) return;
+    currentFile = f;
+    listEl.innerHTML = `<div class="file-row"><span class="fname">${f.name}</span><span class="fsize">${formatBytes(f.size)}</span></div>`;
+    controls.style.display = "flex";
+    result.classList.remove("on");
+  });
+
+  convertBtn.addEventListener("click", async () => {
+    if (!currentFile) return;
+    convertBtn.disabled = true;
+    setProgress(progress, 8);
+    images = [];
+
+    const bytes = await readFileAsArrayBuffer(currentFile);
+    const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 2 });
+      const canvas = document.createElement("canvas");
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext("2d");
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.9);
+      const blob = await fetch(dataUrl).then(r => r.blob());
+      images.push({ blob, name: `page-${i}.jpg` });
+      setProgress(progress, 8 + Math.round((i / pdf.numPages) * 85));
+    }
+
+    setProgress(progress, 100);
+    rTitle.textContent = `${pdf.numPages} page image(s) ready`;
+    result.classList.add("on");
+    convertBtn.disabled = false;
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    images.forEach((im, i) => setTimeout(() => downloadBlob(im.blob, im.name), i * 300));
+  });
+</script>
+</body>
+</html>

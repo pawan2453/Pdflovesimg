@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Merge PDF — KaagazTools</title>
+<meta name="description" content="Combine multiple PDF files into one, free, in your browser.">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="site-nav">
+    <a href="../index.html" class="brand"><span class="dot"></span>KaagazTools</a>
+    <a href="../index.html" class="nav-back">← All tools</a>
+  </nav>
+
+  <section class="tool-page">
+    <div class="tool-head">
+      <h1>Merge PDF</h1>
+      <p>Add two or more PDFs, arrange the order with the ↑ ↓ buttons, then merge. Everything happens on this device.</p>
+    </div>
+
+    <div class="panel">
+      <div class="dropzone" id="dz">
+        <div class="dz-icon">🗂️</div>
+        <div class="dz-title">Tap to choose PDF files</div>
+        <div class="dz-sub">or drop them here — you can add more than one</div>
+        <input type="file" id="fileInput" accept="application/pdf" multiple>
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div class="controls-row">
+        <button class="btn" id="mergeBtn" disabled>Merge PDFs</button>
+        <button class="btn ghost" id="clearBtn" style="display:none;">Clear all</button>
+      </div>
+
+      <div class="progress" id="progress"><div class="bar"></div></div>
+
+      <div class="result" id="result">
+        <span class="stamp-mark">Merged</span>
+        <div class="rmeta">
+          <div class="rtitle" id="rTitle">merged.pdf</div>
+          <div class="rsub" id="rSub"></div>
+        </div>
+        <button class="btn" id="downloadBtn">Download</button>
+      </div>
+
+      <p class="note"><strong>Tip:</strong> the order in the list above is the order pages will appear in the final file.</p>
+      <div class="privacy-line"><span class="lock">🔒</span> Files never leave this browser tab.</div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="../js/common.js"></script>
+<script>
+  const dz = document.getElementById("dz");
+  const input = document.getElementById("fileInput");
+  const listEl = document.getElementById("fileList");
+  const mergeBtn = document.getElementById("mergeBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const progress = document.getElementById("progress");
+  const result = document.getElementById("result");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const rSub = document.getElementById("rSub");
+
+  let files = [];
+  let mergedBlob = null;
+
+  function render() {
+    listEl.innerHTML = "";
+    files.forEach((f, i) => {
+      const row = document.createElement("div");
+      row.className = "file-row";
+      row.innerHTML = `
+        <span style="display:flex;align-items:center;overflow:hidden;">
+          <span class="grip">${i + 1}.</span>
+          <span class="fname">${f.name}</span>
+        </span>
+        <span style="display:flex;align-items:center;gap:10px;">
+          <span class="fsize">${formatBytes(f.size)}</span>
+          <button data-act="up" data-i="${i}" title="Move up">↑</button>
+          <button data-act="down" data-i="${i}" title="Move down">↓</button>
+          <button data-act="rm" data-i="${i}" title="Remove">✕</button>
+        </span>`;
+      listEl.appendChild(row);
+    });
+    mergeBtn.disabled = files.length < 2;
+    clearBtn.style.display = files.length ? "inline-flex" : "none";
+    result.classList.remove("on");
+  }
+
+  listEl.addEventListener("click", e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    const i = parseInt(btn.dataset.i, 10);
+    if (btn.dataset.act === "rm") files.splice(i, 1);
+    if (btn.dataset.act === "up" && i > 0) [files[i - 1], files[i]] = [files[i], files[i - 1]];
+    if (btn.dataset.act === "down" && i < files.length - 1) [files[i + 1], files[i]] = [files[i], files[i + 1]];
+    render();
+  });
+
+  wireDropzone(dz, input, chosen => {
+    files = files.concat(chosen.filter(f => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")));
+    input.value = "";
+    render();
+  });
+
+  clearBtn.addEventListener("click", () => { files = []; render(); });
+
+  mergeBtn.addEventListener("click", async () => {
+    mergeBtn.disabled = true;
+    setProgress(progress, 15);
+    const { PDFDocument } = PDFLib;
+    const outDoc = await PDFDocument.create();
+    let totalPages = 0;
+    for (let i = 0; i < files.length; i++) {
+      const bytes = await readFileAsArrayBuffer(files[i]);
+      const srcDoc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const pages = await outDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+      pages.forEach(p => outDoc.addPage(p));
+      totalPages += pages.length;
+      setProgress(progress, 15 + Math.round(((i + 1) / files.length) * 70));
+    }
+    const outBytes = await outDoc.save();
+    mergedBlob = new Blob([outBytes], { type: "application/pdf" });
+    setProgress(progress, 100);
+
+    rSub.textContent = `${files.length} files → ${totalPages} pages · ${formatBytes(mergedBlob.size)}`;
+    result.classList.add("on");
+    mergeBtn.disabled = false;
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    if (mergedBlob) downloadBlob(mergedBlob, "merged.pdf");
+  });
+</script>
+</body>
+</html>

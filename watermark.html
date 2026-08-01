@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Add Watermark — KaagazTools</title>
+<meta name="description" content="Stamp text across every PDF page, free, in your browser.">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="site-nav">
+    <a href="../index.html" class="brand"><span class="dot"></span>KaagazTools</a>
+    <a href="../index.html" class="nav-back">← All tools</a>
+  </nav>
+
+  <section class="tool-page">
+    <div class="tool-head">
+      <h1>Add Watermark</h1>
+      <p>Choose a PDF and type text to stamp diagonally across every page — handy for "DRAFT" or "COPY" marks.</p>
+    </div>
+
+    <div class="panel">
+      <div class="dropzone" id="dz">
+        <div class="dz-icon">💧</div>
+        <div class="dz-title">Tap to choose a PDF file</div>
+        <div class="dz-sub">or drop it here</div>
+        <input type="file" id="fileInput" accept="application/pdf">
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div id="options" style="display:none;">
+        <div class="controls-row">
+          <div class="field" style="flex:1;min-width:200px;">
+            <label>Watermark text</label>
+            <input type="text" id="wmText" placeholder="e.g. CONFIDENTIAL" value="DRAFT">
+          </div>
+          <div class="field">
+            <label>Opacity</label>
+            <input type="range" id="opacity" min="0.1" max="0.6" step="0.05" value="0.25">
+          </div>
+        </div>
+        <div class="controls-row">
+          <button class="btn" id="wmBtn">Add Watermark</button>
+        </div>
+      </div>
+
+      <div class="progress" id="progress"><div class="bar"></div></div>
+
+      <div class="result" id="result">
+        <span class="stamp-mark">Stamped</span>
+        <div class="rmeta">
+          <div class="rtitle" id="rTitle">watermarked.pdf</div>
+          <div class="rsub" id="rSub"></div>
+        </div>
+        <button class="btn" id="downloadBtn">Download</button>
+      </div>
+
+      <div class="privacy-line"><span class="lock">🔒</span> Files never leave this browser tab.</div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="../js/common.js"></script>
+<script>
+  const dz = document.getElementById("dz");
+  const input = document.getElementById("fileInput");
+  const listEl = document.getElementById("fileList");
+  const optionsEl = document.getElementById("options");
+  const wmText = document.getElementById("wmText");
+  const opacity = document.getElementById("opacity");
+  const wmBtn = document.getElementById("wmBtn");
+  const progress = document.getElementById("progress");
+  const result = document.getElementById("result");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const rSub = document.getElementById("rSub");
+
+  let currentFile = null;
+  let outBlob = null;
+
+  wireDropzone(dz, input, chosen => {
+    const f = chosen[0];
+    if (!f) return;
+    currentFile = f;
+    listEl.innerHTML = `<div class="file-row"><span class="fname">${f.name}</span><span class="fsize">${formatBytes(f.size)}</span></div>`;
+    optionsEl.style.display = "block";
+    result.classList.remove("on");
+  });
+
+  wmBtn.addEventListener("click", async () => {
+    if (!currentFile || !wmText.value.trim()) return;
+    wmBtn.disabled = true;
+    setProgress(progress, 20);
+
+    const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
+    const bytes = await readFileAsArrayBuffer(currentFile);
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const font = await doc.embedFont(StandardFonts.HelveticaBold);
+    const text = wmText.value.trim();
+    const alpha = parseFloat(opacity.value);
+
+    doc.getPages().forEach(page => {
+      const { width, height } = page.getSize();
+      const fontSize = Math.min(width, height) / (text.length * 0.6 || 1) * 1.6;
+      page.drawText(text, {
+        x: width / 2 - (fontSize * text.length) / 4.4,
+        y: height / 2,
+        size: fontSize,
+        font,
+        color: rgb(0.42, 0.18, 0.63),
+        opacity: alpha,
+        rotate: degrees(45),
+      });
+    });
+
+    setProgress(progress, 75);
+    const outBytes = await doc.save();
+    outBlob = new Blob([outBytes], { type: "application/pdf" });
+    setProgress(progress, 100);
+
+    rSub.textContent = `${doc.getPageCount()} pages stamped · ${formatBytes(outBlob.size)}`;
+    result.classList.add("on");
+    wmBtn.disabled = false;
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    if (outBlob) downloadBlob(outBlob, "watermarked.pdf");
+  });
+</script>
+</body>
+</html>

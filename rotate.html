@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rotate PDF — KaagazTools</title>
+<meta name="description" content="Rotate PDF pages, free, in your browser.">
+<link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="site-nav">
+    <a href="../index.html" class="brand"><span class="dot"></span>KaagazTools</a>
+    <a href="../index.html" class="nav-back">← All tools</a>
+  </nav>
+
+  <section class="tool-page">
+    <div class="tool-head">
+      <h1>Rotate PDF</h1>
+      <p>Choose a PDF and rotate every page — useful when a scan came in sideways.</p>
+    </div>
+
+    <div class="panel">
+      <div class="dropzone" id="dz">
+        <div class="dz-icon">🔄</div>
+        <div class="dz-title">Tap to choose a PDF file</div>
+        <div class="dz-sub">or drop it here</div>
+        <input type="file" id="fileInput" accept="application/pdf">
+      </div>
+
+      <div class="file-list" id="fileList"></div>
+
+      <div id="options" style="display:none;">
+        <div class="controls-row">
+          <div class="field">
+            <label>Rotate by</label>
+            <select id="angle">
+              <option value="90">90° clockwise</option>
+              <option value="180">180°</option>
+              <option value="270">90° counter-clockwise</option>
+            </select>
+          </div>
+        </div>
+        <div class="controls-row">
+          <button class="btn" id="rotateBtn">Rotate PDF</button>
+        </div>
+      </div>
+
+      <div class="progress" id="progress"><div class="bar"></div></div>
+
+      <div class="result" id="result">
+        <span class="stamp-mark">Rotated</span>
+        <div class="rmeta">
+          <div class="rtitle" id="rTitle">rotated.pdf</div>
+          <div class="rsub" id="rSub"></div>
+        </div>
+        <button class="btn" id="downloadBtn">Download</button>
+      </div>
+
+      <div class="privacy-line"><span class="lock">🔒</span> Files never leave this browser tab.</div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script src="../js/common.js"></script>
+<script>
+  const dz = document.getElementById("dz");
+  const input = document.getElementById("fileInput");
+  const listEl = document.getElementById("fileList");
+  const optionsEl = document.getElementById("options");
+  const angleSel = document.getElementById("angle");
+  const rotateBtn = document.getElementById("rotateBtn");
+  const progress = document.getElementById("progress");
+  const result = document.getElementById("result");
+  const downloadBtn = document.getElementById("downloadBtn");
+  const rSub = document.getElementById("rSub");
+
+  let currentFile = null;
+  let outBlob = null;
+
+  wireDropzone(dz, input, chosen => {
+    const f = chosen[0];
+    if (!f) return;
+    currentFile = f;
+    listEl.innerHTML = `<div class="file-row"><span class="fname">${f.name}</span><span class="fsize">${formatBytes(f.size)}</span></div>`;
+    optionsEl.style.display = "block";
+    result.classList.remove("on");
+  });
+
+  rotateBtn.addEventListener("click", async () => {
+    if (!currentFile) return;
+    rotateBtn.disabled = true;
+    setProgress(progress, 20);
+    const { PDFDocument, degrees } = PDFLib;
+    const bytes = await readFileAsArrayBuffer(currentFile);
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const addBy = parseInt(angleSel.value, 10);
+
+    doc.getPages().forEach(page => {
+      const current = page.getRotation().angle;
+      page.setRotation(degrees((current + addBy) % 360));
+    });
+
+    setProgress(progress, 70);
+    const outBytes = await doc.save();
+    outBlob = new Blob([outBytes], { type: "application/pdf" });
+    setProgress(progress, 100);
+
+    rSub.textContent = `${doc.getPageCount()} pages rotated ${addBy}° · ${formatBytes(outBlob.size)}`;
+    result.classList.add("on");
+    rotateBtn.disabled = false;
+  });
+
+  downloadBtn.addEventListener("click", () => {
+    if (outBlob) downloadBlob(outBlob, "rotated.pdf");
+  });
+</script>
+</body>
+</html>
